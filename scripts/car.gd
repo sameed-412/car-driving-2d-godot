@@ -1,59 +1,61 @@
 extends CharacterBody2D
 
-# acceleration variables
-const SPEED = 10.0
-var movement_input : Vector2
-var SPEED_LIMIT : int = 300
-var max_speed : Vector2
+# speed variables
+var speed := 0.0
 
-# braking variables
-const BRAKING_SPEED = 10
-var brake_duration : float = 0.5
-var braking = 0
-var ground_friction : int = 40
+# gears
+var gears = [
+	{"speed_limit" : 10, 	"speed" : 100},	# 1
+	{"speed_limit" : 20, 	"speed" : 100},	# 2
+	{"speed_limit" : 35, 	"speed" : 100},	# 3
+	{"speed_limit" : 60, 	"speed" : 100},	# 4
+	{"speed_limit" : 90,		"speed" : 100},	# 5
+	{"speed_limit" : 120,	"speed" : 150}	# 6
+]
+var gear = 1
 
-# 
-var steer_speed = 5
+var speed_limit := 300.0
+var reverse_speed := -80.0
 
-# test
+# brake variables
+var ground_friction := 120.0
+var brake_force := 300.0
+
+# steering variables
+var steer_speed := 2.0
+var speed_required_for_steer := 5
+
 func _physics_process(delta: float) -> void:
-	accelerate(delta)
-	brake(delta)
+	movement(delta)
 	move_and_slide()
-
-func accelerate(_delta: float) ->void:
-	# brake = -1	acceleration = 1	no movement = 0
-	var direction = Input.get_axis("brake", "accelerate")
-	# steer_left = -1	steer_right = 1		no rotation = 0
-	var angle = Input.get_axis("steer_left", "steer_right")
-
-	var degrees
-	var rotate_direction = 1 if Input.is_action_pressed("steer_right") else -1
-	if Input.is_action_pressed("steer_right") or Input.is_action_pressed("steer_left"):
-		degrees = rotation + steer_speed * rotate_direction * _delta
-		rotation = rotate_toward(rotation, degrees, 0.5)
 	
-	if Input.is_action_pressed("accelerate"):
-		degrees = rotation + steer_speed  * _delta
-		#print("degrees: " + str(degrees))
-		
-		var dir : Vector2 = Vector2.from_angle(rotation)
-		velocity += SPEED * dir 
-		print(velocity)
-		
-		# limiting velocity to max speed
-		max_speed = Vector2.ONE * SPEED_LIMIT
-		velocity = clamp(velocity, -max_speed, max_speed)
-		
-		
-	elif Input.is_action_just_released("accelerate"):
-		velocity -= ground_friction * Vector2(1,0)
-		velocity = clamp(velocity, Vector2.ZERO, velocity)
+func movement(delta) -> void:
 
-func brake(_delta: float) -> void:
-	if Input.is_action_pressed("brake"):
-		var tween = create_tween()
-		tween.tween_property(self, "velocity", Vector2.ZERO, brake_duration)
-		#velocity = Vector2.ZERO
+	var current_gear = handle_gears()
+	var gear  = gears[current_gear]
+	print(velocity)
+	if Input.is_action_pressed("accelerate"):
+		speed = gear.speed #* delta
+	elif Input.is_action_pressed("brake"):
+		speed = move_toward(speed, 0.0, brake_force * delta)
+	# when not accelerating or braking, apply friction of ground
+	else:
+		speed = move_toward(speed, 0.0, ground_friction * delta)
 		
+	speed = clamp(speed, reverse_speed, gear.speed_limit)
+	
+	var steer = Input.get_axis("steer_left", "steer_right")
+	
+	if abs(speed) > speed_required_for_steer:
+		rotation += steer * steer_speed * delta
 		
+	velocity = Vector2.RIGHT.rotated(rotation) * speed
+	
+func handle_gears() -> int:
+	if Input.is_action_just_pressed("gear_down"):
+		if gear > 1:
+			gear -= 1
+	if Input.is_action_just_pressed("gear_up"):
+		if gear < 6:
+			gear += 1
+	return gear - 1	# even though gears are 1-6, indexing is 0 based
